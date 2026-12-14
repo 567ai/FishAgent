@@ -33,7 +33,7 @@
 | build 镜像中的生产安装验证 | 以同样 npm ci 参数加 --omit=dev 安装成功；Patchright 精确为 1.63.0、typescript 不可解析、编译后的 SDK 与 app 模块导入通过 |
 | git diff --check | 通过 |
 
-完整 runtime 镜像构建仍在下载既有 Debian/字体/Chrome 系统依赖，尚未完成；不将 build 阶段与独立生产依赖验证称为完整 runtime 镜像验收。当前状态：部分验证。
+完整 runtime 镜像构建运行约 10 分钟后仍停留在既有 fonts-noto-cjk 系统包下载，已主动停止本次构建；未完成最终镜像导出、Chrome 安装与 runtime 镜像启动验收。不将 build 阶段与独立生产依赖验证称为完整 runtime 镜像验收。当前状态：部分验证；后续网络条件允许时重跑 docker build -f apps/api/Dockerfile -t xianyu-issue15:verify .。
 未执行完整 npm run verify、业务数据库/正式页面 E2E 与视觉回归；本次不修改业务与界面，专项 Chrome/HTTP 测试不等同运营账号或生产业务验收。不部署服务器。
 
 ## 回滚
