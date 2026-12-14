@@ -62,7 +62,7 @@
     "optimize:seller-style-prompt": "npm --workspace apps/api exec -- node --import tsx scripts/optimize-seller-style-prompt.ts",
     "test:optimize:seller-style-prompt": "npm --workspace apps/api exec -- node --import tsx --test scripts/optimize-seller-style-prompt.test.ts scripts/seller-style-prompt-optimizer.test.ts",
     "test:products:postgres": "npm --workspace apps/api run test:postgres",
-    "compose:config": "docker compose config --quiet",
+    "compose:config": "npm run test:docker-dependencies && docker compose config --quiet",
     "compose:up": "docker compose --profile full up --build",
     "compose:up:d": "docker compose --profile full up -d --build",
     "compose:down": "docker compose down",
@@ -70,7 +70,8 @@
     "monitor:auto-reply": "node scripts/auto-reply-monitor/monitor-auto-reply.mjs",
     "compose:ps": "docker compose ps",
     "db:migrate": "npm --workspace apps/api run migrate",
-    "knowledge-base:init": "npm --workspace apps/api run knowledge-base:init"
+    "knowledge-base:init": "npm --workspace apps/api run knowledge-base:init",
+    "test:docker-dependencies": "node --test scripts/docker-dependencies.test.mjs"
   },
   "devDependencies": {
     "cross-env": "10.1.0"

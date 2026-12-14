@@ -42,7 +42,8 @@ services:
   api:
     profiles: [full]
     build:
-      context: ./apps/api
+      context: .
+      dockerfile: apps/api/Dockerfile
     init: true
     environment:
       NODE_ENV: production
@@ -102,7 +103,8 @@ services:
   worker:
     profiles: [full]
     build:
-      context: ./apps/api
+      context: .
+      dockerfile: apps/api/Dockerfile
     init: true
     environment:
       XIANYU_IM_OWNER_URL: http://api:8080

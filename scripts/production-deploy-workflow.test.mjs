@@ -47,8 +47,8 @@ test('production deploy migrates the existing volume before API and Worker start
   const migrationIndex = deployScript.indexOf('node scripts/migrate.mjs');
   const apiStartupIndex = deployScript.indexOf('up -d --force-recreate api worker');
   assert.ok(migrationIndex >= 0 && apiStartupIndex > migrationIndex);
-  assert.match(apiDockerfile, /COPY scripts\/migrate\.mjs \.\/scripts\/migrate\.mjs/);
-  assert.match(apiDockerfile, /COPY migrations \.\/migrations/);
+  assert.match(apiDockerfile, /COPY apps\/api\/scripts\/migrate\.mjs \.\/scripts\/migrate\.mjs/);
+  assert.match(apiDockerfile, /COPY apps\/api\/migrations \.\/migrations/);
 });
 
 test('production release clears historical deleted accounts before publishing the new UI', () => {
@@ -57,5 +57,5 @@ test('production release clears historical deleted accounts before publishing th
   assert.ok(purge < deployScript.indexOf('backend_validated=1', purge));
   assert.ok(purge < deployScript.indexOf('sudo rsync -a --delete apps/web/dist/'));
   assert.match(deployScript, /--all-deleted --apply --im-owner-url=http:\/\/127\.0\.0\.1:8080/);
-  assert.match(apiDockerfile, /COPY scripts\/purge-deleted-account\.mjs \.\/scripts\/purge-deleted-account\.mjs/);
+  assert.match(apiDockerfile, /COPY apps\/api\/scripts\/purge-deleted-account\.mjs \.\/scripts\/purge-deleted-account\.mjs/);
 });
