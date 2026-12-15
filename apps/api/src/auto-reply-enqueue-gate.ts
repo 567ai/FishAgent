@@ -26,6 +26,35 @@ export function autoReplyAdmissionCode(input: AutoReplyAdmissionInput): AutoRepl
   return undefined;
 }
 
+export function assertAutoReplyAdmission(input: Omit<AutoReplyAdmissionInput, 'messageAt'> & { messageAt?: string }): void {
+  const messageAt = input.messageAt ?? (input.enabledAt || input.productAutoReplyEnabledAt ? '1970-01-01T00:00:00.000Z' : new Date().toISOString());
+  const code = autoReplyAdmissionCode({ ...input, messageAt });
+  if (code) throw new Error(code);
+}
+
+export async function assertScopedAutoReplyAdmission(deps: {
+  settings: { enabled: boolean; enabledAt?: string };
+  getConversation: (adminId: string, conversationId: string) => Promise<{ itemRef?: string } | undefined>;
+  getMessage: (adminId: string, conversationId: string, messageId: string) => Promise<{ createdAt: string } | undefined>;
+  findProductAutoReplyEnabled: (adminId: string, accountId: string, itemRef: string) => Promise<{ enabled: boolean; enabledAt?: string }>;
+}, input: { adminId: string; accountId: string; conversationId?: string; inboundMessageId?: string }): Promise<void> {
+  let messageAt: string | undefined;
+  let itemRef: string | undefined;
+  if (input.conversationId) {
+    const conversation = await deps.getConversation(input.adminId, input.conversationId);
+    itemRef = conversation?.itemRef;
+    if (input.inboundMessageId) messageAt = (await deps.getMessage(input.adminId, input.conversationId, input.inboundMessageId))?.createdAt;
+  }
+  const productGate = itemRef ? await deps.findProductAutoReplyEnabled(input.adminId, input.accountId, itemRef) : { enabled: true };
+  assertAutoReplyAdmission({
+    enabled: deps.settings.enabled,
+    enabledAt: deps.settings.enabledAt,
+    messageAt,
+    productAutoReplyEnabled: productGate.enabled,
+    productAutoReplyEnabledAt: productGate.enabledAt,
+  });
+}
+
 export function resolveAutoReplyEnabledAt(current: { enabled: boolean; enabledAt?: string }, nextEnabled: boolean, now: string): string | undefined {
   if (!nextEnabled) return undefined;
   if (!current.enabled) return now;

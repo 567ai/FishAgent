@@ -1324,6 +1324,13 @@ export class MemoryStore implements Store {
     return { ...current };
   }
 
+  async getMessage(adminId: string, conversationId: string, messageId: string): Promise<MessageRecord | undefined> {
+    const conversation = await this.getConversation(adminId, conversationId);
+    if (!conversation) return undefined;
+    const message = this.messages.get(messageId);
+    if (!message || message.conversationId !== conversationId) return undefined;
+    return { ...message, riskFlags: [...message.riskFlags] };
+  }
   async listMessages(adminId: string, conversationId: string, query: MessageListQuery): Promise<MessageListResult> {
     const conversation = await this.getConversation(adminId, conversationId);
     if (!conversation) return { items: [], hasMore: false, latestCursor: 0, hasMoreHistory: false };

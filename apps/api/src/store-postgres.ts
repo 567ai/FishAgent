@@ -1748,6 +1748,12 @@ export class PostgresStore implements Store {
     return result.rows[0] ? this.toConversation(result.rows[0]) : undefined;
   }
 
+  async getMessage(adminId: string, conversationId: string, messageId: string): Promise<MessageRecord | undefined> {
+    const conversation = await this.getConversation(adminId, conversationId);
+    if (!conversation) return undefined;
+    const result = await this.pool.query('select m.* from messages.messages m where m.id::text=$1 and m.conversation_id=$2', [messageId, conversationId]);
+    return result.rows[0] ? this.toMessage(result.rows[0]) : undefined;
+  }
   async listMessages(adminId: string, conversationId: string, query: MessageListQuery): Promise<MessageListResult> {
     const conversation = await this.getConversation(adminId, conversationId);
     if (!conversation) return { items: [], hasMore: false, latestCursor: 0, hasMoreHistory: false };
