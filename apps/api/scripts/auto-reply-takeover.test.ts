@@ -27,6 +27,7 @@ async function bootRuntime(label: string, sendDelaySeconds = 1) {
   await runtime.listen();
   const boot = await runtime.auth.bootstrap({ email: `${label}@example.com`, password: 'password-123', displayName: label });
   const account = await runtime.store.createAccount({ adminId: boot.admin.id, platform: 'xianyu', sellerRef: `${label}-seller` });
+  await runtime.autoReplyAgentSettings.update({ adminId: boot.admin.id, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `${label}-enable`, traceId: `${label}-enable` });
   const conversation = await runtime.store.createConversation({ adminId: boot.admin.id, accountId: account.id, buyerRef: `${label}-buyer`, buyerDisplayName: '买家', externalConversationRef: `${label}-conversation` });
   return { runtime, adminId: boot.admin.id, account, conversation };
 }

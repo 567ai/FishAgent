@@ -253,7 +253,7 @@ export class XianyuImService {
     if (autoReply) {
       conversation = await prepareImSend(() => this.getConversation(adminId, accountId, conversationId));
     }
-    const beforeSend = autoReply ? async () => {
+    const beforeWrite = autoReply ? () => {
       try { assertXianyuSystemUserPoolReady(); } catch { throw new ServiceError(503, 'SYSTEM_USERS_CONFIG_UNAVAILABLE', 'System user configuration unavailable'); }
       if (isXianyuSystemUser(conversation.buyerRef)) throw new ServiceError(409, XIANYU_SYSTEM_USER_IGNORED, 'AI replies to system users are disabled');
       const roleGate = evaluateSellerAutoReplyRoleGate(conversation);
@@ -266,12 +266,15 @@ export class XianyuImService {
             : 'AI seller replies require a verified seller conversation role',
         );
       }
+    } : undefined;
+    const beforeSend = autoReply ? async () => {
+      beforeWrite?.();
       await this.autoReplySendGate?.({ adminId, accountId, conversationId, inboundMessageId });
     } : undefined;
     const startedAt = new Date().toISOString();
     let sent: { externalMessageRef?: string };
     try {
-      sent = await this.withAccountFailure(adminId, accountId, async () => { await beforeSend?.(); return client.sendText(externalRef, conversation.buyerRef, normalizedText, requestId, beforeSend); });
+      sent = await this.withAccountFailure(adminId, accountId, async () => { await beforeSend?.(); beforeWrite?.(); return client.sendText(externalRef, conversation.buyerRef, normalizedText, requestId, beforeSend, beforeWrite); });
     } catch (error) {
       if (isAmbiguousImSendError(error)) {
         const recovered = await this.reconcileOutboundSend(adminId, accountId, externalRef, { bodyType: 'text', content: normalizedText, startedAt });
@@ -287,7 +290,7 @@ export class XianyuImService {
       if (autoReply) {
         conversation = await this.getConversation(adminId, accountId, conversationId);
       }
-      sent = await this.withAccountFailure(adminId, accountId, async () => { await beforeSend?.(); return client.sendText(externalRef, conversation.buyerRef, normalizedText, requestId, beforeSend); });
+      sent = await this.withAccountFailure(adminId, accountId, async () => { await beforeSend?.(); beforeWrite?.(); return client.sendText(externalRef, conversation.buyerRef, normalizedText, requestId, beforeSend, beforeWrite); });
     }
     if (!sent.externalMessageRef) {
       const recovered = await this.reconcileOutboundSend(adminId, accountId, externalRef, { bodyType: 'text', content: normalizedText, startedAt });
