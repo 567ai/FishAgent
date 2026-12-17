@@ -14,6 +14,8 @@
 - 修复后，上述场景为零条；故障回退、恢复、探针超时和不支持端点共七条事件，全部归属 primary，没有健康 backup 事件。
 - 新建隔离 PostgreSQL 数据库执行全部迁移后，同一测试验证实际审计表七行、每行 occurrence_count=1；隔离 Redis 验证 OPEN、revision、失败原因及 due probe 成员仍持久化。
 - 单元测试覆盖并发失败不重复 OPEN、等待持久化期间的事件快照、审计异常、初始化失败以及换代/删除/关闭后的迟到探针回调。
+- 完整 `npm --workspace apps/api test` 退出码 0：592 项 node:test 通过、零失败、零跳过，后续 API/Workspace/自动回复/商品/订单/模型 smoke 均完成。API typecheck、构建、模型相关 111 项、熔断专项 15 项与 HTTP smoke、Compose 配置及其三项依赖测试通过。
+- 独立 agent 在 detached worktree 审核 `ce1289a`，结论 PASS、无未关闭阻塞项；独立执行 83 项相关测试、API typecheck、熔断专项、六项 Plan I/O 检查与 PostgreSQL/Redis 回归。审核发现测试账号固定 sellerRef 导致第二次运行撞唯一约束，随机化后由主 agent 和审核 agent 各自在同一测试库连续复跑两次通过。生产代码在审核后没有再修改。
 
 复现命令：
 
