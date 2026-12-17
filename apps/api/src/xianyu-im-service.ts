@@ -70,6 +70,8 @@ export class XianyuImService {
   private readonly inboundInboxWorker: InboundInboxWorker;
   private inboundInboxWakeInFlight?: Promise<void>;
   private inboundInboxWakeRequested = false;
+  private readonly autoReplyEnqueueGate?: (input: { adminId: string; accountId: string; messageAt: string; itemRef?: string }) => Promise<boolean>;
+  private readonly autoReplySendGate?: (input: { adminId: string; accountId: string; conversationId: string; inboundMessageId?: string }) => Promise<void>;
 
   constructor(
     private readonly store: Store,
@@ -85,7 +87,11 @@ export class XianyuImService {
     tradeRoleResolver?: ConversationTradeRoleResolver,
     maxAutoReplyMessageAgeMs = DEFAULT_AUTO_REPLY_MAX_MESSAGE_AGE_MS,
     private readonly accountProxy?: Pick<AccountProxyService, 'getWebSocketFactoryForAccount' | 'recordRuntimeTransportOutcome'>,
+    autoReplyEnqueueGate?: (input: { adminId: string; accountId: string; messageAt: string; itemRef?: string }) => Promise<boolean>,
+    autoReplySendGate?: (input: { adminId: string; accountId: string; conversationId: string; inboundMessageId?: string }) => Promise<void>,
   ) {
+    this.autoReplyEnqueueGate = autoReplyEnqueueGate;
+    this.autoReplySendGate = autoReplySendGate;
     this.maxAutoReplyMessageAgeMs = maxAutoReplyMessageAgeMs > 0 ? maxAutoReplyMessageAgeMs : DEFAULT_AUTO_REPLY_MAX_MESSAGE_AGE_MS;
     this.tradeRoleResolver = tradeRoleResolver ?? new ConversationTradeRoleResolver(
       store,
@@ -225,9 +231,9 @@ export class XianyuImService {
     return this.withSendLock(accountId, conversationId, () => this.sendExternalTextLocked(adminId, accountId, conversationId, text, requestId, traceId));
   }
 
-  async sendAutoReplyText(adminId: string, accountId: string, conversationId: string, text: string, requestId: string, traceId: string): Promise<{ externalMessageRef?: string }> {
-    if (this.ownerClient) return this.ownerClient.call('sendAutoReplyText', [adminId, accountId, conversationId, text, requestId, traceId]);
-    return this.withSendLock(accountId, conversationId, () => this.sendExternalTextLocked(adminId, accountId, conversationId, text, requestId, traceId, true));
+  async sendAutoReplyText(adminId: string, accountId: string, conversationId: string, text: string, requestId: string, traceId: string, inboundMessageId?: string): Promise<{ externalMessageRef?: string }> {
+    if (this.ownerClient) return this.ownerClient.call('sendAutoReplyText', [adminId, accountId, conversationId, text, requestId, traceId, inboundMessageId]);
+    return this.withSendLock(accountId, conversationId, () => this.sendExternalTextLocked(adminId, accountId, conversationId, text, requestId, traceId, true, inboundMessageId));
   }
 
   private async withSendLock<T>(accountId: string, conversationId: string, work: () => Promise<T>): Promise<T> {
@@ -241,7 +247,7 @@ export class XianyuImService {
     }
   }
 
-  private async sendExternalTextLocked(adminId: string, accountId: string, conversationId: string, text: string, requestId: string, traceId: string, autoReply = false): Promise<{ externalMessageRef?: string }> {
+  private async sendExternalTextLocked(adminId: string, accountId: string, conversationId: string, text: string, requestId: string, traceId: string, autoReply = false, inboundMessageId?: string): Promise<{ externalMessageRef?: string }> {
     const normalizedText = text.trim();
     if (!normalizedText) throw new ServiceError(422, 'VALIDATION_FAILED', 'text is required');
     let conversation = await prepareImSend(() => this.getConversation(adminId, accountId, conversationId));
@@ -251,7 +257,7 @@ export class XianyuImService {
     if (autoReply) {
       conversation = await prepareImSend(() => this.getConversation(adminId, accountId, conversationId));
     }
-    const beforeSend = autoReply ? () => {
+    const beforeWrite = autoReply ? () => {
       try { assertXianyuSystemUserPoolReady(); } catch { throw new ServiceError(503, 'SYSTEM_USERS_CONFIG_UNAVAILABLE', 'System user configuration unavailable'); }
       if (isXianyuSystemUser(conversation.buyerRef)) throw new ServiceError(409, XIANYU_SYSTEM_USER_IGNORED, 'AI replies to system users are disabled');
       const roleGate = evaluateSellerAutoReplyRoleGate(conversation);
@@ -265,10 +271,14 @@ export class XianyuImService {
         );
       }
     } : undefined;
+    const beforeSend = autoReply ? async () => {
+      beforeWrite?.();
+      await this.autoReplySendGate?.({ adminId, accountId, conversationId, inboundMessageId });
+    } : undefined;
     const startedAt = new Date().toISOString();
     let sent: { externalMessageRef?: string };
     try {
-      sent = await this.withAccountFailure(adminId, accountId, () => { beforeSend?.(); return client.sendText(externalRef, conversation.buyerRef, normalizedText, requestId, beforeSend); });
+      sent = await this.withAccountFailure(adminId, accountId, async () => { await beforeSend?.(); beforeWrite?.(); return client.sendText(externalRef, conversation.buyerRef, normalizedText, requestId, beforeSend, beforeWrite); });
     } catch (error) {
       if (isAmbiguousImSendError(error)) {
         const recovered = await this.reconcileOutboundSend(adminId, accountId, externalRef, { bodyType: 'text', content: normalizedText, startedAt });
@@ -284,7 +294,7 @@ export class XianyuImService {
       if (autoReply) {
         conversation = await this.getConversation(adminId, accountId, conversationId);
       }
-      sent = await this.withAccountFailure(adminId, accountId, () => { beforeSend?.(); return client.sendText(externalRef, conversation.buyerRef, normalizedText, requestId, beforeSend); });
+      sent = await this.withAccountFailure(adminId, accountId, async () => { await beforeSend?.(); beforeWrite?.(); return client.sendText(externalRef, conversation.buyerRef, normalizedText, requestId, beforeSend, beforeWrite); });
     }
     if (!sent.externalMessageRef) {
       const recovered = await this.reconcileOutboundSend(adminId, accountId, externalRef, { bodyType: 'text', content: normalizedText, startedAt });
@@ -681,6 +691,7 @@ export class XianyuImService {
           requireTrustedTimestamp: true,
         }).recent) continue;
         if (latestOutboundAt && parsed.createdAt <= latestOutboundAt) continue;
+        if (!(await this.admitAutoReply(adminId, accountId, parsed.createdAt, parsed.itemRef ?? conversationSnapshot.itemRef))) continue;
         const inbox = await this.store.enqueueInboundInbox({
           adminId,
           accountId,
@@ -1170,6 +1181,8 @@ export class XianyuImService {
         || normalizedCode === CONVERSATION_ROLE_UNVERIFIED
         || normalizedCode === HISTORICAL_MESSAGE_IGNORED
         || normalizedCode === 'AUTO_REPLY_DISABLED'
+        || normalizedCode === 'PRODUCT_AUTO_REPLY_DISABLED'
+        || normalizedCode === 'PRODUCT_AUTO_REPLY_BEFORE_ENABLE'
       ) return;
       if (isAccountProxyError(error)) {
         void this.accountProxy?.recordRuntimeTransportOutcome({ adminId, accountId, ok: false, errorCode: error.code, errorMessage: error.message });
@@ -1442,12 +1455,25 @@ export class XianyuImService {
     }).recent) {
       return { created: imported.created, ...(automation ? { automation } : {}) };
     }
+    if (!(await this.admitAutoReply(adminId, effectiveEvent.accountId, effectiveEvent.occurredAt, effectiveEvent.itemRef ?? conversation.itemRef))) {
+      return { created: imported.created, ...(automation ? { automation } : {}) };
+    }
     if (options.deferAutoReply) {
       await this.store.enqueueInboundInbox({ adminId, accountId: effectiveEvent.accountId, conversationId: conversation.id, inboundMessageId: imported.message.messageId, externalConversationRef: effectiveEvent.externalConversationRef, externalMessageRef: effectiveEvent.externalMessageRef, sourceEventId: effectiveEvent.sourceEventId ?? effectiveEvent.externalMessageRef, sourceSequence: effectiveEvent.sourceSequence });
       return { created: imported.created, ...(automation ? { automation } : {}) };
     }
     const autoReply = await this.autoReply.processInbound({ adminId, conversationId: conversation.id, inboundMessageId: imported.message.messageId, senderName: effectiveEvent.senderName, requestId: `xianyu:auto-reply:${effectiveEvent.externalMessageRef}`, traceId: `xianyu:auto-reply:${effectiveEvent.externalMessageRef}`, sourceEventId: effectiveEvent.sourceEventId ?? effectiveEvent.externalMessageRef, sourceSequence: effectiveEvent.sourceSequence });
     return { created: imported.created, autoReply, ...(automation ? { automation } : {}) };
+  }
+
+  private async admitAutoReply(adminId: string, accountId: string, messageAt: string, itemRef?: string): Promise<boolean> {
+    if (!this.autoReplyEnqueueGate) return true;
+    try {
+      return await this.autoReplyEnqueueGate({ adminId, accountId, messageAt, itemRef });
+    } catch (error) {
+      console.warn(JSON.stringify({ component: 'xianyu-im', event: 'auto_reply_enqueue_gate_failed', accountId, errorCode: error instanceof Error ? error.message : 'AUTO_REPLY_ENQUEUE_GATE_FAILED' }));
+      return false;
+    }
   }
 
   async processInboundInbox(record: InboundInboxRecord): Promise<AutoReplyProcessResult | undefined> {

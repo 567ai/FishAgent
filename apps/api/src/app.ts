@@ -42,6 +42,7 @@ import { ReliableExternalAutoReplySender } from './auto-reply-outbox.js';
 import { evaluateInboundMessageRecency, HISTORICAL_MESSAGE_IGNORED } from './auto-reply-freshness.js';
 import { ConversationTradeRoleResolver, resolveAndPersistConversationTradeRole } from './conversation-trade-role.js';
 import { AutoReplyAgentSettingsService, resolveAutoReplyAgentDefaults, secondsToMilliseconds } from './auto-reply-agent-settings.js';
+import { assertScopedAutoReplyAdmission, autoReplyAdmissionCode } from './auto-reply-enqueue-gate.js';
 import { ToolCallingAutoReplyAgent } from './auto-reply-agent.js';
 import { OpenAISettingsService } from './openai-settings.js';
 import { ModelProviderRuntimePool } from './model-provider-runtime.js';
@@ -387,6 +388,15 @@ export function createApp(config: AppConfig = loadConfig(), options: CreateAppOp
       return xianyu.fetchItemDetailForRoleLookup(adminId, accountId, itemRef);
     },
   });
+  const assertCurrentAutoReplyAdmission = async (adminId: string, accountId: string, send?: { conversationId: string; inboundMessageId?: string }) => {
+    const settings = await autoReplyAgentSettings.get(adminId, accountId);
+    await assertScopedAutoReplyAdmission({
+      settings,
+      getConversation: (scopeAdminId, conversationId) => store.getConversation(scopeAdminId, conversationId),
+      getMessage: (scopeAdminId, conversationId, messageId) => store.getMessage(scopeAdminId, conversationId, messageId),
+      findProductAutoReplyEnabled: (scopeAdminId, scopeAccountId, itemRef) => store.findProductAutoReplyEnabled(scopeAdminId, scopeAccountId, itemRef),
+    }, { adminId, accountId, conversationId: send?.conversationId, inboundMessageId: send?.inboundMessageId });
+  };
   const autoReply = new AutoReplyService(store, messages, async (input) => {
     const auditId = createId();
     await store.recordAudit({ id: auditId, actorType: 'admin', actorId: input.actorId, action: input.action, targetRef: input.targetRef, requestId: input.requestId, traceId: input.traceId, payloadDigest: digestJson(input.payload), accountId: input.accountId, createdAt: new Date().toISOString() });
@@ -428,16 +438,14 @@ export function createApp(config: AppConfig = loadConfig(), options: CreateAppOp
     },
     sender: new ReliableExternalAutoReplySender(store, messages, async (input) => {
       if (!xianyuIm) throw new Error('XIANYU_IM_NOT_READY');
-      return xianyuIm.sendAutoReplyText(input.adminId, input.accountId, input.conversation.id, input.text, input.requestId, input.traceId);
+      return xianyuIm.sendAutoReplyText(input.adminId, input.accountId, input.conversation.id, input.text, input.requestId, input.traceId, input.inboundMessageId);
     }, {
-      assertAutoReplyEnabled: async (adminId, accountId) => {
-        const settings = await autoReplyAgentSettings.get(adminId, accountId);
-        if (!settings.enabled) throw new Error('AUTO_REPLY_DISABLED');
+      assertAutoReplyEnabled: async (adminId, accountId, sendInput) => {
+        await assertCurrentAutoReplyAdmission(adminId, accountId, sendInput ? { conversationId: sendInput.conversation.id, inboundMessageId: sendInput.inboundMessageId } : undefined);
       },
       assertMessageRecent: async (input) => {
         if (!input.inboundMessageId) return;
-        const history = await store.listMessages(input.adminId, input.conversation.id, { limit: 200 });
-        const inbound = history.items.find((message) => message.id === input.inboundMessageId);
+        const inbound = await store.getMessage(input.adminId, input.conversation.id, input.inboundMessageId);
         if (!inbound) return;
         const settings = await autoReplyAgentSettings.get(input.adminId, input.accountId);
         const maxOutboxAgeMs = (config.autoReplyMaxMessageAgeSeconds + settings.sendDelaySeconds + settings.totalTimeoutSeconds) * 1_000;
@@ -584,7 +592,17 @@ export function createApp(config: AppConfig = loadConfig(), options: CreateAppOp
     if (!isTrustedPaidEvent(event)) return;
     await store.enqueuePaymentEvent({ adminId, accountId, eventRef: event.externalMessageRef, orderNo: extractTrustedOrderNo(event.raw), buyerRef: event.senderRef, itemRef: event.itemRef, conversationRef: event.externalConversationRef, receivedAt: trustedPaymentOccurredAt(event), observedAt: new Date().toISOString() });
     void paymentEventWorker.pollOnce().catch((error) => console.error(JSON.stringify({ component: 'payment-event-worker', event: 'wake_failed', accountId, error: error instanceof Error ? error.message : String(error) })));
-  }, async (adminId, accountId, source) => { await verificationRecoveryBridge?.publish({ adminId, accountId, source }); }, imOwnerClient, options.imClientFactory, tradeRoleResolver, config.autoReplyMaxMessageAgeSeconds * 1_000, accountProxy);
+  }, async (adminId, accountId, source) => { await verificationRecoveryBridge?.publish({ adminId, accountId, source }); }, imOwnerClient, options.imClientFactory, tradeRoleResolver, config.autoReplyMaxMessageAgeSeconds * 1_000, accountProxy, async (input) => {
+    try {
+      const productGate = input.itemRef ? await store.findProductAutoReplyEnabled(input.adminId, input.accountId, input.itemRef) : { enabled: true };
+      return autoReplyAdmissionCode({ enabled: true, messageAt: input.messageAt, productAutoReplyEnabled: productGate.enabled, productAutoReplyEnabledAt: productGate.enabledAt }) === undefined;
+    } catch (error) {
+      console.warn(JSON.stringify({ component: 'auto-reply', event: 'enqueue_gate_failed', accountId: input.accountId, errorCode: error instanceof Error ? error.message : 'ENQUEUE_GATE_FAILED' }));
+      return false;
+    }
+  }, async (input) => {
+    await assertCurrentAutoReplyAdmission(input.adminId, input.accountId, { conversationId: input.conversationId, inboundMessageId: input.inboundMessageId });
+  });
   accountProxy.setOnProxyChanged(async ({ adminId, accountId }) => {
     await verificationBrowser?.cancelSubject(accountId).catch(() => undefined);
     await xianyuIm.resetClient(adminId, accountId).catch(() => undefined);

@@ -272,7 +272,7 @@ export class XianyuImClient {
     await this.sendLwp('/r/MessageStatus/read', [ids]);
   }
 
-  async sendText(conversationRef: string, recipientRef: string, text: string, requestId?: string, beforeSend?: () => void): Promise<{ externalMessageRef?: string }> {
+  async sendText(conversationRef: string, recipientRef: string, text: string, requestId?: string, beforeSend?: () => void | Promise<void>, beforeWrite?: () => void): Promise<{ externalMessageRef?: string }> {
     const normalizedText = text.trim();
     const cid = stripGoofish(conversationRef);
     const toId = stripGoofish(recipientRef);
@@ -292,7 +292,7 @@ export class XianyuImClient {
         msgReadStatusSetting: 1,
       },
       { actualReceivers: [`${toId}@goofish`, `${this.myId}@goofish`] },
-    ], { retryAfterReconnect: false, beforeSend });
+    ], { retryAfterReconnect: false, beforeSend, beforeWrite });
     try { assertSendAccepted(response); } catch (error) {
       this.setStatus('failed');
       await this.notifyFailure(error);
@@ -540,13 +540,15 @@ export class XianyuImClient {
     await this.saveCredential?.({ ...this.credential });
   }
 
-  private async sendLwp(lwp: string, body: unknown[], options: { retryAfterReconnect?: boolean; preserveConnectionOnRejection?: boolean; beforeSend?: () => void } = {}): Promise<Record<string, unknown>> {
+  private async sendLwp(lwp: string, body: unknown[], options: { retryAfterReconnect?: boolean; preserveConnectionOnRejection?: boolean; beforeSend?: () => void | Promise<void>; beforeWrite?: () => void } = {}): Promise<Record<string, unknown>> {
     const retryAfterReconnect = options.retryAfterReconnect ?? true;
     if (!this.connected) await this.connect();
     const generation = this.connectionGeneration;
     const mid = createMid();
-    // A policy fence runs after connection/refresh, synchronously before the socket write.
-    options.beforeSend?.();
+    // Async admission may wait on storage; recheck local policy synchronously
+    // afterward so a hot configuration update cannot slip into that wait.
+    await options.beforeSend?.();
+    options.beforeWrite?.();
     try {
       return await this.sendAndWait(mid, { lwp, headers: { mid }, body });
     } catch (error) {
@@ -569,7 +571,8 @@ export class XianyuImClient {
         throw retryError;
       }
       const retryMid = createMid();
-      options.beforeSend?.();
+      await options.beforeSend?.();
+      options.beforeWrite?.();
       try { return await this.sendAndWait(retryMid, { lwp, headers: { mid: retryMid }, body }); }
       catch (retryError) { this.setStatus('failed'); await this.notifyFailure(retryError); throw retryError; }
     }

@@ -192,7 +192,7 @@ test('same peer switching from seller item to buyer item invalidates old role an
       direction: 'inbound',
       bodyType: 'text',
       bodyText: '有货吗',
-      occurredAt: new Date(nowMs - 30_000).toISOString(),
+      occurredAt: new Date(nowMs + 1_000).toISOString(),
     });
     assert.equal(first.autoReply?.run.status, 'persisted');
     assert.equal(first.autoReply?.run.decision, 'replied');
@@ -720,7 +720,7 @@ test('outbound item switch synchronizes itemRef and keeps subsequent itemless pe
       direction: 'inbound',
       bodyType: 'text',
       bodyText: '这个还有吗',
-      occurredAt: new Date(nowMs - 60_000).toISOString(),
+      occurredAt: new Date(nowMs + 1_000).toISOString(),
     });
     assert.equal(first.autoReply?.run.decision, 'replied');
 
@@ -1174,7 +1174,7 @@ test('historical inbound messages are imported for visibility but never trigger 
       direction: 'inbound',
       bodyType: 'text',
       bodyText: '现在还有货吗',
-      occurredAt: new Date(nowMs - 10_000).toISOString(),
+      occurredAt: new Date(nowMs + 1_000).toISOString(),
     });
     assert.equal(recentPush.created, true);
     assert.equal(recentPush.autoReply?.run.status, 'persisted');

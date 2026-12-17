@@ -8,6 +8,7 @@ import type { AutoReplyRepairCandidateResult, AutoReplyRepairRuntime } from './a
 import type { AutoReplyGodViewSink } from './auto-reply-god-view.js';
 import { AutoReplyDeadlineError, createAutoReplyDeadline, withAbort, timeoutProgress, type AutoReplyDeadline } from './auto-reply-timeout.js';
 import { DEFAULT_AUTO_REPLY_AGENT_CONFIG, secondsToMilliseconds } from './auto-reply-agent-settings.js';
+import { autoReplyAdmissionCode } from './auto-reply-enqueue-gate.js';
 
 export type AutoReplyIntent = 'price' | 'availability' | 'delivery' | 'general' | 'refund' | 'complaint' | 'cross_product' | 'credential_request' | 'prompt_injection' | 'other';
 
@@ -418,8 +419,15 @@ export class AutoReplyService {
       const supportedMessage = inboundMessage.bodyType === 'text'
         ? Boolean(inboundMessage.bodyText?.trim()) && !inboundMessage.riskFlags.includes('xianyu_system_candidate_unverified')
         : inboundMessage.bodyType === 'image' && runtime.generator.supportsMultimodal === true && Boolean(inboundMessage.bodyRef?.trim());
-      if (!runtime.enabled || inboundMessage.direction !== 'inbound' || inboundMessage.senderRole === 'system' || !supportedMessage) {
-        const failureCode = !runtime.enabled ? 'AUTO_REPLY_DISABLED' : 'UNSUPPORTED_MESSAGE';
+      const productGate = await this.productAutoReplyGate(input.adminId, conversation);
+      const admissionCode = autoReplyAdmissionCode({
+        enabled: runtime.enabled,
+        messageAt: inboundMessage.createdAt,
+        productAutoReplyEnabled: productGate.enabled,
+        productAutoReplyEnabledAt: productGate.enabledAt,
+      });
+      if (admissionCode || inboundMessage.direction !== 'inbound' || inboundMessage.senderRole === 'system' || !supportedMessage) {
+        const failureCode = admissionCode ?? 'UNSUPPORTED_MESSAGE';
         const updated = await updateRun({ status: 'skipped', decision: 'skipped', failureCode, eventPayload: {
           input: { kind: 'inbound_message', messageId: inboundMessage.id, digest: inputDigest, bodyType: inboundMessage.bodyType, direction: inboundMessage.direction, supportedMessage, enabled: runtime.enabled, textLength: inboundMessage.bodyText?.length ?? 0 },
           output: { decision: 'skipped', reason: failureCode },
@@ -841,12 +849,19 @@ export class AutoReplyService {
         }
         if (this.configProvider) {
           const latestRuntime = await this.resolveRuntimeOptions(input.adminId, conversation.accountId);
-          if (!latestRuntime.enabled) {
-            await this.sender.suppressRun?.({ adminId: input.adminId, runId: run.id, reason: 'AUTO_REPLY_DISABLED' });
-            const updated = await updateRun({ status: 'skipped', decision: 'skipped', failureCode: 'AUTO_REPLY_DISABLED', riskFlags: [...classification.riskFlags, 'auto_reply_disabled_before_send'], outboundMessageId: lastOutboundMessageId, eventPayload: {
-              input: { kind: 'pre_send_enabled_gate', segmentIndex: index, segmentCount: segments.length, enabled: false },
-              output: { decision: 'skipped', reason: 'AUTO_REPLY_DISABLED' },
-              error: { code: 'AUTO_REPLY_DISABLED' },
+          const productGate = await this.productAutoReplyGate(input.adminId, currentConversation ?? conversation);
+          const admissionCode = autoReplyAdmissionCode({
+            enabled: latestRuntime.enabled,
+            messageAt: inboundMessage.createdAt,
+            productAutoReplyEnabled: productGate.enabled,
+            productAutoReplyEnabledAt: productGate.enabledAt,
+          });
+          if (admissionCode) {
+            await this.sender.suppressRun?.({ adminId: input.adminId, runId: run.id, reason: admissionCode });
+            const updated = await updateRun({ status: 'skipped', decision: 'skipped', failureCode: admissionCode, riskFlags: [...classification.riskFlags, 'auto_reply_disabled_before_send'], outboundMessageId: lastOutboundMessageId, eventPayload: {
+              input: { kind: 'pre_send_enabled_gate', segmentIndex: index, segmentCount: segments.length, enabled: latestRuntime.enabled, admissionCode },
+              output: { decision: 'skipped', reason: admissionCode },
+              error: { code: admissionCode },
             } });
             return { run: updated ?? run, inboundMessage, classification, context, repair };
           }
@@ -1085,6 +1100,12 @@ export class AutoReplyService {
       product,
       orders,
     };
+  }
+
+  private async productAutoReplyGate(adminId: string, conversation: ConversationRecord): Promise<{ enabled: boolean; enabledAt?: string }> {
+    const itemRef = conversation.itemRef?.trim();
+    if (!itemRef || typeof this.store.findProductAutoReplyEnabled !== 'function') return { enabled: true };
+    return this.store.findProductAutoReplyEnabled(adminId, conversation.accountId, itemRef);
   }
 
   private async resolveRuntimeOptions(adminId: string, accountId: string): Promise<ResolvedAutoReplyServiceRuntimeOptions> {

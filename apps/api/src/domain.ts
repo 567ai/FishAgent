@@ -161,6 +161,10 @@ export interface ProductRecord {
   xianyuUpdatedAt?: string;
   xianyuListRank?: number;
   sourcePayloadDigest?: string;
+  /** False keeps buyer messages for this product out of the auto-reply queue. Omitted means enabled. */
+  autoReplyEnabled?: boolean;
+  /** Server time recorded when this product's switch last transitioned to enabled. Clients cannot choose it. */
+  autoReplyEnabledAt?: string;
   createdAt: string;
   updatedAt: string;
   skuCount?: number;
@@ -209,6 +213,11 @@ export interface ProductSyncResult {
   items: ProductRecord[];
   hasMore: boolean;
   nextPageNumber?: number;
+}
+
+export interface ProductAutoReplyGate {
+  enabled: boolean;
+  enabledAt?: string;
 }
 
 export interface ProductUpsertResult {
@@ -596,6 +605,9 @@ export interface ProductPatch {
   defaultReplyTemplate?: string | null;
   knowledgeBase?: string | null;
   priceMinor?: number | null;
+  autoReplyEnabled?: boolean;
+  /** Null clears the product enable time. The API sets this; clients cannot choose it. */
+  autoReplyEnabledAt?: string | null;
 }
 
 export type InviteStatus = 'active' | 'disabled' | 'used' | 'expired' | 'deleted';
@@ -1583,6 +1595,7 @@ export interface Store {
   requeueExecutionOutbox(input: { scope: string; id: string; availableAt?: string }): Promise<AutoReplyOutboxRecord | undefined>;
   listProducts(adminId: string, query: ProductListQuery): Promise<ProductListResult>;
   getAutoReplyProduct(adminId: string, query: AutoReplyProductLookup): Promise<AutoReplyProductContext | undefined>;
+  findProductAutoReplyEnabled(adminId: string, accountId: string, itemRef: string): Promise<ProductAutoReplyGate>;
   listAutoReplyProducts(adminId: string, query: AutoReplyProductListQuery): Promise<AutoReplyProductListResult>;
   getProduct(adminId: string, productId: string): Promise<ProductRecord | undefined>;
   getProductAutomation(adminId: string, productId: string): Promise<ProductAutomationConfigRecord | undefined>;
@@ -1665,6 +1678,7 @@ export interface Store {
   upsertExternalConversation(input: { adminId: string; accountId: string; externalConversationRef: string; buyerRef: string; buyerDisplayName?: string; buyerAvatarUrl?: string; itemRef?: string; itemTitle?: string; itemImageUrl?: string; tradeRole?: ConversationTradeRole; tradeRoleSource?: ConversationTradeRoleSource; tradeRoleItemRef?: string; itemSellerRef?: string; tradeRoleVerifiedAt?: string; unreadCount?: number; lastMessagePreview?: string; lastMessageAt?: string }): Promise<ConversationRecord>;
   updateConversationTradeRole(input: { adminId: string; conversationId: string; tradeRole: ConversationTradeRole; tradeRoleSource?: ConversationTradeRoleSource; tradeRoleItemRef?: string; itemSellerRef?: string; tradeRoleVerifiedAt?: string }): Promise<ConversationRecord | undefined>;
   listMessages(adminId: string, conversationId: string, query: MessageListQuery): Promise<MessageListResult>;
+  getMessage(adminId: string, conversationId: string, messageId: string): Promise<MessageRecord | undefined>;
   listProductKnowledgeBaseMessages(adminId: string, productId: string): Promise<ProductKnowledgeBaseMessageRecord[]>;
   listAutoReplyMessages(adminId: string, conversationId: string, query: AutoReplyMessageListQuery): Promise<AutoReplyMessageListResult>;
   listConversationEvents(adminId: string, conversationId: string, afterCursor: number, limit: number): Promise<ConversationEventRecord[]>;
