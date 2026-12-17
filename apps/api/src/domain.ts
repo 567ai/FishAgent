@@ -1138,8 +1138,6 @@ export interface AutoReplyAgentConfig {
   /** Delay before the first automatic reply is sent. Zero disables the delay. */
   sendDelaySeconds: number;
   sendMode: AutoReplyAgentSendMode;
-  /** Set by the server when enabled transitions from false to true. Clients cannot choose this value. */
-  enabledAt?: string;
 }
 
 export interface AutoReplyAgentConfigRecord extends AutoReplyAgentConfig {

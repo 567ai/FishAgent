@@ -425,7 +425,6 @@ export function createApp(config: AppConfig = loadConfig(), options: CreateAppOp
       const envLiveEnabled = config.autoReplySendMode === 'live';
       return {
         enabled: settings.enabled,
-        enabledAt: settings.enabledAt,
         sendMode: settings.sendMode === 'live' && envLiveEnabled ? 'live' : 'simulate',
         buyerAllowlist: config.buyerAllowlist,
         totalTimeoutMs: secondsToMilliseconds(settings.totalTimeoutSeconds),
@@ -595,9 +594,8 @@ export function createApp(config: AppConfig = loadConfig(), options: CreateAppOp
     void paymentEventWorker.pollOnce().catch((error) => console.error(JSON.stringify({ component: 'payment-event-worker', event: 'wake_failed', accountId, error: error instanceof Error ? error.message : String(error) })));
   }, async (adminId, accountId, source) => { await verificationRecoveryBridge?.publish({ adminId, accountId, source }); }, imOwnerClient, options.imClientFactory, tradeRoleResolver, config.autoReplyMaxMessageAgeSeconds * 1_000, accountProxy, async (input) => {
     try {
-      const settings = await autoReplyAgentSettings.get(input.adminId, input.accountId);
       const productGate = input.itemRef ? await store.findProductAutoReplyEnabled(input.adminId, input.accountId, input.itemRef) : { enabled: true };
-      return autoReplyAdmissionCode({ enabled: settings.enabled, enabledAt: settings.enabledAt, messageAt: input.messageAt, productAutoReplyEnabled: productGate.enabled, productAutoReplyEnabledAt: productGate.enabledAt }) === undefined;
+      return autoReplyAdmissionCode({ enabled: true, messageAt: input.messageAt, productAutoReplyEnabled: productGate.enabled, productAutoReplyEnabledAt: productGate.enabledAt }) === undefined;
     } catch (error) {
       console.warn(JSON.stringify({ component: 'auto-reply', event: 'enqueue_gate_failed', accountId: input.accountId, errorCode: error instanceof Error ? error.message : 'ENQUEUE_GATE_FAILED' }));
       return false;

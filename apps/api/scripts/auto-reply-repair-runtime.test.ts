@@ -37,7 +37,6 @@ test('AR-VS-08 repaired runtime is wired into the buyer entry path and is idempo
     const boot = await runtime.auth.bootstrap({ email: 'ar-vs08-runtime@example.com', password: 'password-123', displayName: 'AR-VS-08 Runtime' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'ar-vs08-runtime-seller' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: 'runtime-enable', traceId: 'runtime-enable' });
     const product = await runtime.store.createProduct({ adminId, accountId: account.id, externalProductRef: 'ar-vs08-runtime-product', title: 'AR-VS-08 商品', priceMinor: 2_590, status: 'published' });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'ar-vs08-runtime-buyer', buyerDisplayName: 'AR-VS-08 买家', itemRef: product.externalProductRef, itemTitle: product.title, externalConversationRef: 'ar-vs08-runtime-conversation' });
     const inbound = await runtime.store.createMessage({ adminId, conversationId: conversation.id, direction: 'inbound', senderRole: 'buyer', bodyType: 'text', bodyText: '请问多少钱？', externalMessageRef: 'ar-vs08-runtime-inbound.PNM', source: 'system', traceId: 'ar-vs08-runtime-inbound' });
@@ -76,7 +75,6 @@ test('AR-VS-08 deferred inbox reuses the same repair ingress and preserves sourc
     const boot = await runtime.auth.bootstrap({ email: 'ar-vs08-inbox@example.com', password: 'password-123', displayName: 'AR-VS-08 Inbox' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'ar-vs08-inbox-seller' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: 'inbox-enable', traceId: 'inbox-enable' });
     const product = await runtime.store.createProduct({ adminId, accountId: account.id, externalProductRef: 'ar-vs08-inbox-product', title: 'AR-VS-08 Inbox 商品', priceMinor: 1_990, status: 'published' });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'ar-vs08-inbox-buyer', buyerDisplayName: 'AR-VS-08 Inbox 买家', itemRef: product.externalProductRef, itemTitle: product.title, externalConversationRef: 'ar-vs08-inbox-conversation' });
     const inbound = await runtime.store.createMessage({ adminId, conversationId: conversation.id, direction: 'inbound', senderRole: 'buyer', bodyType: 'text', bodyText: '请问多少钱？', externalMessageRef: 'ar-vs08-inbox-inbound.PNM', source: 'system', traceId: 'ar-vs08-inbox-inbound' });
@@ -110,7 +108,6 @@ test('outcome review worker keeps the requested account scope', async () => {
     const adminId = boot.admin.id;
     const createReview = async (suffix: string) => {
       const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: `ar-vs08-worker-scope-${suffix}` });
-      await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `worker-enable-${suffix}`, traceId: `worker-enable-${suffix}` });
       const product = await runtime.store.createProduct({ adminId, accountId: account.id, externalProductRef: `ar-vs08-worker-product-${suffix}`, title: `AR-VS-08 Worker 商品 ${suffix}`, priceMinor: 1_999, status: 'published' });
       const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: `ar-vs08-worker-buyer-${suffix}`, buyerDisplayName: `AR-VS-08 Worker 买家 ${suffix}`, itemRef: product.externalProductRef, itemTitle: product.title });
       const inbound = await runtime.store.createMessage({ adminId, conversationId: conversation.id, direction: 'inbound', senderRole: 'buyer', bodyType: 'text', bodyText: '请问多少钱？', externalMessageRef: `ar-vs08-worker-inbound-${suffix}.PNM`, source: 'system' });

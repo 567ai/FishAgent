@@ -1,9 +1,7 @@
-export type AutoReplyAdmissionCode = 'AUTO_REPLY_DISABLED' | 'AUTO_REPLY_BEFORE_ENABLE' | 'PRODUCT_AUTO_REPLY_DISABLED' | 'PRODUCT_AUTO_REPLY_BEFORE_ENABLE';
+export type AutoReplyAdmissionCode = 'AUTO_REPLY_DISABLED' | 'PRODUCT_AUTO_REPLY_DISABLED' | 'PRODUCT_AUTO_REPLY_BEFORE_ENABLE';
 
 export interface AutoReplyAdmissionInput {
   enabled: boolean;
-  /** Server time recorded when the account switch last transitioned to enabled. */
-  enabledAt?: string;
   messageAt: string;
   /** False only when the linked product exists and its switch is off. Missing products stay eligible. */
   productAutoReplyEnabled?: boolean;
@@ -21,19 +19,17 @@ export function autoReplyAdmissionCode(input: AutoReplyAdmissionInput): AutoRepl
   if (!input.enabled) return 'AUTO_REPLY_DISABLED';
   if (input.productAutoReplyEnabled === false) return 'PRODUCT_AUTO_REPLY_DISABLED';
   if (input.productAutoReplyEnabledAt && messageBeforeEnable(input.messageAt, input.productAutoReplyEnabledAt)) return 'PRODUCT_AUTO_REPLY_BEFORE_ENABLE';
-  if (!input.enabledAt) return undefined;
-  if (messageBeforeEnable(input.messageAt, input.enabledAt)) return 'AUTO_REPLY_BEFORE_ENABLE';
   return undefined;
 }
 
 export function assertAutoReplyAdmission(input: Omit<AutoReplyAdmissionInput, 'messageAt'> & { messageAt?: string }): void {
-  const messageAt = input.messageAt ?? (input.enabledAt || input.productAutoReplyEnabledAt ? '1970-01-01T00:00:00.000Z' : new Date().toISOString());
+  const messageAt = input.messageAt ?? (input.productAutoReplyEnabledAt ? '1970-01-01T00:00:00.000Z' : new Date().toISOString());
   const code = autoReplyAdmissionCode({ ...input, messageAt });
   if (code) throw new Error(code);
 }
 
 export async function assertScopedAutoReplyAdmission(deps: {
-  settings: { enabled: boolean; enabledAt?: string };
+  settings: { enabled: boolean };
   getConversation: (adminId: string, conversationId: string) => Promise<{ itemRef?: string } | undefined>;
   getMessage: (adminId: string, conversationId: string, messageId: string) => Promise<{ createdAt: string } | undefined>;
   findProductAutoReplyEnabled: (adminId: string, accountId: string, itemRef: string) => Promise<{ enabled: boolean; enabledAt?: string }>;
@@ -48,14 +44,13 @@ export async function assertScopedAutoReplyAdmission(deps: {
   const productGate = itemRef ? await deps.findProductAutoReplyEnabled(input.adminId, input.accountId, itemRef) : { enabled: true };
   assertAutoReplyAdmission({
     enabled: deps.settings.enabled,
-    enabledAt: deps.settings.enabledAt,
     messageAt,
     productAutoReplyEnabled: productGate.enabled,
     productAutoReplyEnabledAt: productGate.enabledAt,
   });
 }
 
-export function resolveAutoReplyEnabledAt(current: { enabled: boolean; enabledAt?: string }, nextEnabled: boolean, now: string): string | undefined {
+export function resolveProductAutoReplyEnabledAt(current: { enabled: boolean; enabledAt?: string }, nextEnabled: boolean, now: string): string | undefined {
   if (!nextEnabled) return undefined;
   if (!current.enabled) return now;
   return current.enabledAt;

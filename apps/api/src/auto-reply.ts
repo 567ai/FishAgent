@@ -187,12 +187,11 @@ export interface AutoReplyServiceRuntimeOptions {
   maxReplyLength?: number;
   replySegmentDelayMs?: number;
   sendDelaySeconds?: number;
-  enabledAt?: string;
   generator?: AutoReplyGenerator;
   acknowledgementEvaluator?: AutoReplyAcknowledgementEvaluator;
 }
 
-type ResolvedAutoReplyServiceRuntimeOptions = Required<Omit<AutoReplyServiceRuntimeOptions, 'acknowledgementEvaluator' | 'enabledAt'>> & Pick<AutoReplyServiceRuntimeOptions, 'acknowledgementEvaluator' | 'enabledAt'>;
+type ResolvedAutoReplyServiceRuntimeOptions = Required<Omit<AutoReplyServiceRuntimeOptions, 'acknowledgementEvaluator'>> & Pick<AutoReplyServiceRuntimeOptions, 'acknowledgementEvaluator'>;
 
 interface PendingInitialWindow {
   readonly key: string;
@@ -423,7 +422,6 @@ export class AutoReplyService {
       const productGate = await this.productAutoReplyGate(input.adminId, conversation);
       const admissionCode = autoReplyAdmissionCode({
         enabled: runtime.enabled,
-        enabledAt: runtime.enabledAt,
         messageAt: inboundMessage.createdAt,
         productAutoReplyEnabled: productGate.enabled,
         productAutoReplyEnabledAt: productGate.enabledAt,
@@ -854,7 +852,6 @@ export class AutoReplyService {
           const productGate = await this.productAutoReplyGate(input.adminId, currentConversation ?? conversation);
           const admissionCode = autoReplyAdmissionCode({
             enabled: latestRuntime.enabled,
-            enabledAt: latestRuntime.enabledAt,
             messageAt: inboundMessage.createdAt,
             productAutoReplyEnabled: productGate.enabled,
             productAutoReplyEnabledAt: productGate.enabledAt,
@@ -1126,7 +1123,6 @@ export class AutoReplyService {
       maxReplyLength: Math.max(30, Math.min(provided.maxReplyLength ?? this.maxReplyLength, 2_000)),
       replySegmentDelayMs: Math.max(0, Math.min(provided.replySegmentDelayMs ?? this.replySegmentDelayMs, 30_000)),
       sendDelaySeconds: Math.max(0, Math.min(provided.sendDelaySeconds ?? this.sendDelaySeconds, 86_400)),
-      enabledAt: provided.enabledAt,
       generator: provided.generator ?? this.generator,
       acknowledgementEvaluator: provided.acknowledgementEvaluator ?? this.acknowledgementEvaluator,
     };

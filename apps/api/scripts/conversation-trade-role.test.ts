@@ -17,17 +17,6 @@ import { AUTO_REPLY_SEND_OUTBOX_SCOPE, ReliableExternalAutoReplySender } from '.
 import { XianyuImService } from '../src/xianyu-im-service.js';
 import type { XianyuMtopClient } from '../src/xianyu-mtop.js';
 
-async function enableAccountAutoReply(runtime: ReturnType<typeof createTestRuntime>, adminId: string, accountId: string) {
-  await runtime.autoReplyAgentSettings.update({
-    adminId,
-    accountId,
-    expectedVersion: 0,
-    patch: { enabled: true },
-    requestId: `enable-${accountId}`,
-    traceId: `enable-${accountId}`,
-  });
-}
-
 function createTestRuntime(overrides: Record<string, string> = {}) {
   return createApp(loadConfig({
     AUTO_REPLY_AGENT_SEND_DELAY_SECONDS: '0',
@@ -147,7 +136,6 @@ test('same peer switching from seller item to buyer item invalidates old role an
   try {
     const admin = await runtime.store.createAdmin({ email: 'role-switch@example.com', passwordHash: 'hash', displayName: 'Switch' });
     const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: '1000010001' });
-    await enableAccountAutoReply(runtime, admin.id, account.id);
     const peerId = '555666777';
     const myItemId = '1000000000011';
     const peerItemId = '1000000000022';
@@ -693,7 +681,6 @@ test('outbound item switch synchronizes itemRef and keeps subsequent itemless pe
   try {
     const admin = await runtime.store.createAdmin({ email: 'outbound-switch@example.com', passwordHash: 'hash', displayName: 'Outbound' });
     const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: '1000010001' });
-    await enableAccountAutoReply(runtime, admin.id, account.id);
     const peerId = '555666777';
     const myItemId = '1000000000011';
     const peerItemId = '1000000000022';
@@ -1136,7 +1123,6 @@ test('historical inbound messages are imported for visibility but never trigger 
   try {
     const admin = await runtime.store.createAdmin({ email: 'historical-guard@example.com', passwordHash: 'hash', displayName: 'Historical' });
     const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: '1000010001' });
-    await enableAccountAutoReply(runtime, admin.id, account.id);
     await runtime.store.upsertCredential({ adminId: admin.id, accountId: account.id, platform: 'xianyu', cookieHeader: 'unb=1000010001', accessToken: 'tok', deviceId: 'dev-hist' });
     const myItemId = '1000000000555';
     await runtime.store.createProduct({ adminId: admin.id, accountId: account.id, externalProductRef: myItemId, title: '在售商品', status: 'published' });

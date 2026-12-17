@@ -47,7 +47,6 @@ async function boot(overrides: AnyRecord = {}) {
   const runtime = createApp(config(overrides));
   const admin = await runtime.store.createAdmin({ email: `semantic-${Date.now()}@example.com`, passwordHash: 'hash', displayName: 'Semantic' });
   const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: `semantic-seller-${Date.now()}` });
-  await runtime.autoReplyAgentSettings.update({ adminId: admin.id, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: 'semantic-enable', traceId: 'semantic-enable' });
   const product = await runtime.store.createProduct({ adminId: admin.id, accountId: account.id, externalProductRef: 'semantic-item', title: '语义断言商品', description: '数字资料', defaultReplyTemplate: '你好，{{buyerName}}，{{productTitle}}可拍。', priceMinor: 1_999, status: 'published' });
   const conversation = await runtime.store.createConversation({ adminId: admin.id, accountId: account.id, buyerRef: 'buyer-semantic', buyerDisplayName: 'Buyer', itemRef: product.externalProductRef, itemTitle: product.title, externalConversationRef: `semantic-conversation-${Date.now()}` });
   await runtime.listen();

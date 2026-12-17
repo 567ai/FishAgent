@@ -88,7 +88,6 @@ test('HTTP refresh rotates cookies and persists token while real WS messages and
     const boot = await runtime.auth.bootstrap({ email: 'refresh-chain@example.com', password: 'password-123', displayName: 'Refresh integration' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'seller-1' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: 'refresh-enable', traceId: 'refresh-enable' });
     const credential = await runtime.store.upsertCredential({ adminId, accountId: account.id, platform: 'xianyu',
       cookieHeader: 'unb=seller-1; cookie2=session; _m_h5_tk=original_suffix', accessToken: 'original-access', deviceId: 'device-1',
       metadata: metadataWithCookieSnapshot({ loginMethod: 'test' }, [

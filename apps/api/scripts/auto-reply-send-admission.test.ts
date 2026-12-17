@@ -35,7 +35,7 @@ async function enableAccount(app: ReturnType<typeof createApp>, adminId: string,
   });
 }
 
-function admission(store: Store, settings: { enabled: boolean; enabledAt?: string }) {
+function admission(store: Store, settings: { enabled: boolean }) {
   return (input: { adminId: string; accountId: string; conversationId?: string; inboundMessageId?: string }) => assertScopedAutoReplyAdmission({
     settings,
     getConversation: (adminId, conversationId) => store.getConversation(adminId, conversationId),
@@ -177,4 +177,31 @@ test('a message older than the newest 200 is still rejected when it is before th
   assert.equal(calls, 0);
   assert.equal((await app.store.getAutoReplyOutbox('auto_reply_send', recoverRequest))?.lastErrorCode, 'PRODUCT_AUTO_REPLY_BEFORE_ENABLE');
   await app.close();
+});
+
+
+test('persisted master/product combinations gate live outbox sends without changing either switch', async () => {
+  const app = runtime();
+  try {
+    for (const masterEnabled of [false, true]) for (const productEnabled of [false, true]) {
+      const label = 'linkage-' + masterEnabled + '-' + productEnabled;
+      const { admin, account, product, conversation } = await seedSeller(app, label);
+      const settings = await app.autoReplyAgentSettings.get(admin.id, account.id);
+      await app.autoReplyAgentSettings.update({ adminId: admin.id, accountId: account.id, expectedVersion: settings.configVersion, patch: { enabled: masterEnabled }, requestId: label, traceId: label });
+      if (!productEnabled) await app.products.update({ adminId: admin.id, productId: product.id, expectedConfigVersion: product.configVersion, patch: { autoReplyEnabled: false }, requestId: label, traceId: label });
+      const beforeMaster = await app.autoReplyAgentSettings.get(admin.id, account.id);
+      const beforeProduct = await app.store.getProduct(admin.id, product.id);
+      const inbound = await app.store.createMessage({ adminId: admin.id, conversationId: conversation.id, direction: 'inbound', senderRole: 'buyer', bodyType: 'text', bodyText: '有货吗' });
+      let writes = 0;
+      const sender = new ReliableExternalAutoReplySender(app.store, app.messages, async () => { writes++; return { externalMessageRef: label + '.PNM' }; }, {
+        assertAutoReplyEnabled: async (adminId, accountId, input) => admission(app.store, await app.autoReplyAgentSettings.get(adminId, accountId))({ adminId, accountId, conversationId: input?.conversation.id, inboundMessageId: input?.inboundMessageId }),
+      });
+      const send = () => sender.send({ adminId: admin.id, accountId: account.id, conversation, recipientRef: conversation.buyerRef, text: '有货', mode: 'live', runId: randomUUID(), inboundMessageId: inbound.message.id, requestId: label, traceId: label });
+      if (masterEnabled && productEnabled) assert.equal((await send()).outcome, 'known_success');
+      else await assert.rejects(send, (error: Error) => error.message === (!masterEnabled ? 'AUTO_REPLY_DISABLED' : 'PRODUCT_AUTO_REPLY_DISABLED'));
+      assert.equal(writes, masterEnabled && productEnabled ? 1 : 0);
+      assert.deepEqual(await app.autoReplyAgentSettings.get(admin.id, account.id), beforeMaster);
+      assert.deepEqual(await app.store.getProduct(admin.id, product.id), beforeProduct);
+    }
+  } finally { await app.close(); }
 });

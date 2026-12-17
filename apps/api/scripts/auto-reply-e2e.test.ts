@@ -33,7 +33,6 @@ test('verified transaction status notices are persisted as system messages and n
     const boot = await runtime.auth.bootstrap({ email: 'system-message-e2e@example.com', password: 'password-123', displayName: 'System Message E2E' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'system-message-seller' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'system-message-buyer', buyerDisplayName: '系统消息买家', externalConversationRef: 'system-message-conversation' });
     await runtime.store.createOrder({ adminId, order: { orderNo: 'SYSTEM-MESSAGE-ORDER-1', accountId: account.id, buyerId: conversation.buyerRef, buyerName: conversation.buyerDisplayName ?? '系统消息买家', conversationId: conversation.id, itemId: 'system-message-item', itemTitle: '系统消息商品', amountMinor: 1_000, paymentStatus: 'unpaid', orderStatus: 'open', deliveryStatus: 'pending', afterSalesStatus: 'none', deliveryType: 'manual' } });
 
@@ -74,7 +73,6 @@ test('manual status text remains an auto-reply message while an unverified platf
     const boot = await runtime.auth.bootstrap({ email: 'status-boundary-e2e@example.com', password: 'password-123', displayName: 'Status Boundary E2E' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'status-boundary-seller' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     const manual = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'manual-status-buyer', buyerDisplayName: '手动同文案买家', externalConversationRef: 'manual-status-conversation' });
     const candidate = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'candidate-status-buyer', buyerDisplayName: '未核验买家', externalConversationRef: 'candidate-status-conversation' });
 
@@ -129,7 +127,6 @@ test('delayed auto reply is cancelled by a human reply and never persists AI tex
     const boot = await runtime.auth.bootstrap({ email: 'delay-cancel-e2e@example.com', password: 'password-123', displayName: 'Delay Cancel E2E' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'delay-cancel-seller' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'delay-cancel-buyer', buyerDisplayName: '延迟买家', externalConversationRef: 'delay-cancel-conversation' });
     const current = await runtime.autoReplyAgentSettings.get(adminId, account.id);
     await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: current.configVersion, patch: { sendDelaySeconds: 1, debounceMs: 0 }, requestId: 'delay-cancel-settings', traceId: 'delay-cancel-settings' });
@@ -172,7 +169,6 @@ test('delayed auto reply sends and persists when no human reply arrives', async 
     const boot = await runtime.auth.bootstrap({ email: 'delay-send-e2e@example.com', password: 'password-123', displayName: 'Delay Send E2E' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'delay-send-seller' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'delay-send-buyer', buyerDisplayName: '延迟发送买家', externalConversationRef: 'delay-send-conversation' });
     const current = await runtime.autoReplyAgentSettings.get(adminId, account.id);
     await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: current.configVersion, patch: { sendDelaySeconds: 1, debounceMs: 0 }, requestId: 'delay-send-settings', traceId: 'delay-send-settings' });
@@ -211,7 +207,6 @@ test('buyer acknowledgement after the latest AI reply is skipped without generat
     const boot = await runtime.auth.bootstrap({ email: 'ack-gate-e2e@example.com', password: 'password-123', displayName: 'Ack Gate E2E' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'ack-gate-seller' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'ack-gate-buyer', buyerDisplayName: 'Ack Buyer', externalConversationRef: 'ack-gate-conversation' });
 
     const first = await runtime.xianyuIm.handleExternalEvent(adminId, {
@@ -223,7 +218,7 @@ test('buyer acknowledgement after the latest AI reply is skipped without generat
       direction: 'inbound',
       bodyType: 'text',
       bodyText: '什么时候发货？',
-      occurredAt: new Date().toISOString(),
+      occurredAt: new Date(Date.now() - 2_000).toISOString(),
     });
     assert.equal(first.autoReply?.run.status, 'persisted');
 
@@ -262,12 +257,11 @@ test('acknowledgement is not suppressed when a newer buyer message follows the a
     const boot = await runtime.auth.bootstrap({ email: 'ack-gate-follow-up@example.com', password: 'password-123', displayName: 'Ack Gate Follow Up E2E' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'ack-gate-follow-up-seller' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'ack-gate-follow-up-buyer', buyerDisplayName: 'Ack Follow Up Buyer', externalConversationRef: 'ack-gate-follow-up-conversation' });
 
     const first = await runtime.xianyuIm.handleExternalEvent(adminId, {
       accountId: account.id, externalConversationRef: conversation.externalConversationRef!, externalMessageRef: 'ack-follow-up-question.PNM',
-      senderRef: conversation.buyerRef, senderName: conversation.buyerDisplayName, direction: 'inbound', bodyType: 'text', bodyText: 'What is the delivery time?', occurredAt: new Date().toISOString(),
+      senderRef: conversation.buyerRef, senderName: conversation.buyerDisplayName, direction: 'inbound', bodyType: 'text', bodyText: 'What is the delivery time?', occurredAt: new Date(Date.now() - 2_000).toISOString(),
     });
     assert.equal(first.autoReply?.run.status, 'persisted');
 
@@ -296,7 +290,6 @@ test('deferred inbox aggregates messages received during the takeover wait', asy
     const boot = await runtime.auth.bootstrap({ email: 'deferred-aggregate-e2e@example.com', password: 'password-123', displayName: 'Deferred Aggregate E2E' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'deferred-aggregate-seller' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'deferred-aggregate-buyer', buyerDisplayName: '延迟聚合买家', externalConversationRef: 'deferred-aggregate-conversation' });
     const current = await runtime.autoReplyAgentSettings.get(adminId, account.id);
     await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: current.configVersion, patch: { sendDelaySeconds: 1, debounceMs: 0 }, requestId: 'deferred-aggregate-settings', traceId: 'deferred-aggregate-settings' });
@@ -334,7 +327,6 @@ test('deferred inbox cancels queued auto replies after human takeover', async ()
     const boot = await runtime.auth.bootstrap({ email: 'deferred-human-e2e@example.com', password: 'password-123', displayName: 'Deferred Human E2E' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'deferred-human-seller' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'deferred-human-buyer', buyerDisplayName: '延迟人工买家', externalConversationRef: 'deferred-human-conversation' });
     const current = await runtime.autoReplyAgentSettings.get(adminId, account.id);
     await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: current.configVersion, patch: { sendDelaySeconds: 1, debounceMs: 0 }, requestId: 'deferred-human-settings', traceId: 'deferred-human-settings' });
@@ -382,7 +374,6 @@ test('production listener callback defers to the inbox worker and publishes both
     const boot = await runtime.auth.bootstrap({ email: 'listener-worker@example.com', password: 'password-123', displayName: 'Listener Worker' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'listener-worker-seller' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'buyer-1', buyerDisplayName: 'Buyer', externalConversationRef: 'listener-worker-conversation' });
     const unsubscribe = runtime.messages.realtime.subscribe(conversation.id, (event) => {
       const message = event.payload.message as { direction?: string; source?: string } | undefined;
@@ -442,7 +433,6 @@ test('xianyu listener drives product and general auto-reply chains without real 
     const boot = await runtime.auth.bootstrap({ email: 'auto-reply@example.com', password: 'password-123', displayName: 'Auto Reply Admin' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'seller-1', displayName: '测试店铺' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     await runtime.store.upsertCredential({ adminId, accountId: account.id, platform: 'xianyu', cookieHeader: 'unb=seller-1', accessToken: 'access-token', deviceId: 'device-1' });
     const product = await runtime.store.createProduct({ adminId, accountId: account.id, externalProductRef: 'item-1', title: '资料包', description: '数字资料', priceMinor: 1_999, status: 'draft' });
     const productConversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'buyer-1', buyerDisplayName: '一只橘喵喵亮晶晶', itemRef: 'item-1', itemTitle: '资料包', externalConversationRef: 'conv-product' });
@@ -552,7 +542,6 @@ test('real push handles a GitHub skill question through the Responses search pat
     const boot = await runtime.auth.bootstrap({ email: 'buyer-agent-e2e@example.com', password: 'password-123', displayName: 'Buyer Agent E2E' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'buyer-agent-e2e-seller', displayName: '测试店铺' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     const product = await runtime.store.createProduct({ adminId, accountId: account.id, externalProductRef: 'buyer-agent-item-1', title: '数字资料包', description: '数字资料内容', priceMinor: 1_999, status: 'published' });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'buyer-agent-buyer-1', buyerDisplayName: '买家', itemRef: product.externalProductRef, itemTitle: product.title, externalConversationRef: 'buyer-agent-conversation-1' });
     const socket = new FakeSocket();
@@ -610,7 +599,6 @@ test('persisted Agent settings apply to the next buyer push without restart', as
     const boot = await runtime.auth.bootstrap({ email: 'settings-agent-e2e@example.com', password: 'password-123', displayName: 'Settings Agent E2E' });
     const adminId = boot.admin.id;
     const account = await runtime.store.createAccount({ adminId, platform: 'xianyu', sellerRef: 'settings-agent-seller', displayName: '设置测试店铺' });
-    await runtime.autoReplyAgentSettings.update({ adminId, accountId: account.id, expectedVersion: 0, patch: { enabled: true }, requestId: `enable-${account.id}`, traceId: `enable-${account.id}` });
     const product = await runtime.store.createProduct({ adminId, accountId: account.id, externalProductRef: 'settings-agent-item', title: '设置测试商品', description: '设置测试商品描述', priceMinor: 3_000, status: 'published' });
     const conversation = await runtime.store.createConversation({ adminId, accountId: account.id, buyerRef: 'settings-agent-buyer', buyerDisplayName: '设置买家', itemRef: product.externalProductRef, itemTitle: product.title, externalConversationRef: 'settings-agent-conversation' });
     const socket = new FakeSocket();

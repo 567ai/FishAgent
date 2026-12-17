@@ -3073,7 +3073,6 @@ export class PostgresStore implements Store {
       debounceMs: Number(config.debounceMs ?? 2_000),
       sendDelaySeconds: Number(config.sendDelaySeconds ?? 300),
       sendMode: config.sendMode === 'live' ? 'live' : 'simulate',
-      ...(typeof config.enabledAt === 'string' && Number.isFinite(Date.parse(config.enabledAt)) ? { enabledAt: new Date(config.enabledAt).toISOString() } : {}),
       configVersion: Number(row.config_version ?? 1),
       configDigest: String(row.config_digest ?? ''),
       createdAt: new Date(String(row.created_at)).toISOString(),

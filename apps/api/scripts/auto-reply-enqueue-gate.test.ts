@@ -3,19 +3,44 @@ import test from 'node:test';
 import { autoReplyAdmissionCode } from '../src/auto-reply-enqueue-gate.js';
 import { MemoryStore } from '../src/store-memory.js';
 import { ProductService } from '../src/services.js';
+import { AutoReplyAgentSettingsService, DEFAULT_AUTO_REPLY_AGENT_CONFIG } from '../src/auto-reply-agent-settings.js';
 
-const enabledAt = '2026-12-13T01:00:00.000Z';
 const productEnabledAt = '2026-12-13T02:00:00.000Z';
 
-test('auto reply admission keeps messages before enable out of the queue', () => {
-  assert.equal(autoReplyAdmissionCode({ enabled: false, messageAt: '2026-12-13T02:00:00.000Z', productAutoReplyEnabled: true }), 'AUTO_REPLY_DISABLED');
-  assert.equal(autoReplyAdmissionCode({ enabled: true, enabledAt, messageAt: '2026-12-13T00:59:00.000Z', productAutoReplyEnabled: true }), 'AUTO_REPLY_BEFORE_ENABLE');
-  assert.equal(autoReplyAdmissionCode({ enabled: true, enabledAt, messageAt: enabledAt, productAutoReplyEnabled: true }), undefined);
-  assert.equal(autoReplyAdmissionCode({ enabled: true, enabledAt, messageAt: '2026-12-13T01:01:00.000Z', productAutoReplyEnabled: false }), 'PRODUCT_AUTO_REPLY_DISABLED');
-  assert.equal(autoReplyAdmissionCode({ enabled: true, messageAt: '2020-01-01T00:00:00.000Z', productAutoReplyEnabled: true }), undefined);
-  assert.equal(autoReplyAdmissionCode({ enabled: true, enabledAt, productAutoReplyEnabledAt: productEnabledAt, messageAt: '2026-12-13T01:30:00.000Z', productAutoReplyEnabled: true }), 'PRODUCT_AUTO_REPLY_BEFORE_ENABLE');
-  assert.equal(autoReplyAdmissionCode({ enabled: true, enabledAt, productAutoReplyEnabledAt: productEnabledAt, messageAt: productEnabledAt, productAutoReplyEnabled: true }), undefined);
-  assert.equal(autoReplyAdmissionCode({ enabled: true, enabledAt: productEnabledAt, productAutoReplyEnabledAt: enabledAt, messageAt: '2026-12-13T01:30:00.000Z', productAutoReplyEnabled: true }), 'AUTO_REPLY_BEFORE_ENABLE');
+test('master and product switches require both enabled without adding an account enable-time gate', () => {
+  for (const enabled of [false, true]) for (const productAutoReplyEnabled of [false, true]) {
+    assert.equal(autoReplyAdmissionCode({ enabled, productAutoReplyEnabled, messageAt: '2020-01-01T00:00:00.000Z' }), !enabled ? 'AUTO_REPLY_DISABLED' : !productAutoReplyEnabled ? 'PRODUCT_AUTO_REPLY_DISABLED' : undefined);
+  }
+  assert.equal(autoReplyAdmissionCode({ enabled: true, messageAt: '2026-12-13T01:59:59.999Z', productAutoReplyEnabledAt: productEnabledAt }), 'PRODUCT_AUTO_REPLY_BEFORE_ENABLE');
+  assert.equal(autoReplyAdmissionCode({ enabled: true, messageAt: productEnabledAt, productAutoReplyEnabledAt: productEnabledAt }), undefined);
+});
+
+test('product toggles leave master settings intact and master toggles retain product choices', async () => {
+  const store = new MemoryStore();
+  const admin = await store.createAdmin({ email: 'switch-linkage@example.test', passwordHash: 'fixture', displayName: 'Switch linkage' });
+  const account = await store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'switch-linkage' });
+  const settings = new AutoReplyAgentSettingsService(store, DEFAULT_AUTO_REPLY_AGENT_CONFIG, async () => 'audit');
+  const products = new ProductService(store, async () => 'audit');
+  let product = await store.createProduct({ adminId: admin.id, accountId: account.id, externalProductRef: 'linked-product', title: 'Switch linkage', status: 'published' });
+  const original = await settings.get(admin.id, account.id);
+  assert.equal(original.enabled, true);
+  assert.equal('enabledAt' in original, false);
+  assert.equal(product.autoReplyEnabled, true);
+  const off = await settings.update({ adminId: admin.id, accountId: account.id, expectedVersion: original.configVersion, patch: { enabled: false }, requestId: 'master-off', traceId: 'master-off' });
+  const toggle = async (enabled: boolean) => {
+    product = await products.update({ adminId: admin.id, productId: product.id, expectedConfigVersion: product.configVersion, patch: { autoReplyEnabled: enabled }, requestId: 'product-toggle', traceId: 'product-toggle' });
+  };
+  await toggle(false); await toggle(true);
+  assert.deepEqual(await settings.get(admin.id, account.id), off);
+  assert.equal(autoReplyAdmissionCode({ enabled: off.enabled, messageAt: new Date().toISOString(), productAutoReplyEnabled: product.autoReplyEnabled }), 'AUTO_REPLY_DISABLED');
+  await toggle(false);
+  const on = await settings.update({ adminId: admin.id, accountId: account.id, expectedVersion: off.configVersion, patch: { enabled: true }, requestId: 'master-on', traceId: 'master-on' });
+  assert.equal('enabledAt' in on, false);
+  assert.equal((await store.getProduct(admin.id, product.id))?.autoReplyEnabled, false);
+  assert.equal(autoReplyAdmissionCode({ enabled: on.enabled, messageAt: new Date().toISOString(), productAutoReplyEnabled: product.autoReplyEnabled }), 'PRODUCT_AUTO_REPLY_DISABLED');
+  await toggle(true);
+  assert.deepEqual(await settings.get(admin.id, account.id), on);
+  assert.equal(autoReplyAdmissionCode({ enabled: on.enabled, messageAt: new Date().toISOString(), productAutoReplyEnabled: product.autoReplyEnabled, productAutoReplyEnabledAt: product.autoReplyEnabledAt }), undefined);
 });
 
 test('product auto reply switch records its own enable time and survives catalog sync', async () => {

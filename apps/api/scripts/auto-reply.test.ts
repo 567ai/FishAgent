@@ -7,17 +7,6 @@ import { loadConfig } from '../src/config.js';
 import { XianyuImClient, parsePushPayload } from '../src/xianyu-im.js';
 import { XianyuImService } from '../src/xianyu-im-service.js';
 
-async function enableAccountAutoReply(runtime: ReturnType<typeof createApp>, adminId: string, accountId: string) {
-  await runtime.autoReplyAgentSettings.update({
-    adminId,
-    accountId,
-    expectedVersion: 0,
-    patch: { enabled: true },
-    requestId: `enable-${accountId}`,
-    traceId: `enable-${accountId}`,
-  });
-}
-
 test('classifies safe commerce questions before generic fallback', () => {
   const classifier = new RuleBasedIntentClassifier();
   assert.deepEqual(classifier.classify('还能便宜一点吗').intent, 'price');
@@ -34,7 +23,6 @@ test('unverified platform system candidates never generate or persist an auto re
   }));
   const admin = await runtime.store.createAdmin({ email: 'unverified-auto-reply@example.com', passwordHash: 'hash', displayName: 'Unverified Auto Reply' });
   const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'seller-unverified-auto-reply' });
-  await enableAccountAutoReply(runtime, admin.id, account.id);
   const conversation = await runtime.store.createConversation({ adminId: admin.id, accountId: account.id, buyerRef: 'buyer-unverified-auto-reply', buyerDisplayName: 'Buyer', externalConversationRef: 'conv-unverified-auto-reply' });
   const inbound = (await runtime.messages.createMessage({
     adminId: admin.id,
@@ -70,7 +58,6 @@ test('system sender role is rejected even when body type is text', async () => {
   }));
   const admin = await runtime.store.createAdmin({ email: 'system-role@example.com', passwordHash: 'hash', displayName: 'System Role' });
   const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'seller-system-role' });
-  await enableAccountAutoReply(runtime, admin.id, account.id);
   const conversation = await runtime.store.createConversation({ adminId: admin.id, accountId: account.id, buyerRef: 'buyer-system-role', buyerDisplayName: 'Buyer', externalConversationRef: 'conv-system-role' });
   const inbound = (await runtime.messages.createMessage({
     adminId: admin.id,
@@ -119,7 +106,6 @@ test('auto-reply context loads narrow product, order, and message projections', 
   }));
   const admin = await runtime.store.createAdmin({ email: 'projection@example.com', passwordHash: 'hash', displayName: 'Projection' });
   const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'projection-seller' });
-  await enableAccountAutoReply(runtime, admin.id, account.id);
   const product = await runtime.store.createProduct({ adminId: admin.id, accountId: account.id, externalProductRef: 'projection-item', title: '投影商品', defaultReplyTemplate: '你好，{{productTitle}}可拍。', priceMinor: 1_999, status: 'published', attributes: { raw: '不要进入模型上下文', xianyu: { detail: { summary: { browseCount: 321, wantCount: 33, collectCount: 8 } } } } });
   const conversation = await runtime.store.createConversation({ adminId: admin.id, accountId: account.id, buyerRef: 'projection-buyer', buyerDisplayName: 'Projection Buyer', itemRef: product.externalProductRef, itemTitle: product.title, externalConversationRef: 'projection-conversation' });
   await runtime.store.createOrder({ adminId: admin.id, order: { orderNo: 'PROJECTION-ORDER-1', accountId: account.id, buyerId: 'projection-buyer', conversationId: conversation.id, itemId: product.externalProductRef ?? 'projection-item', itemTitle: product.title, amountMinor: 1_999, paymentStatus: 'paid', orderStatus: 'open', deliveryStatus: 'pending', afterSalesStatus: 'none', deliveryType: 'manual' } });
@@ -194,7 +180,6 @@ test('configured model provider generates the persisted auto-reply', async () =>
   }));
   const admin = await runtime.store.createAdmin({ email: 'model-provider@example.com', passwordHash: 'hash', displayName: 'Model Provider' });
   const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'model-provider-seller' });
-  await enableAccountAutoReply(runtime, admin.id, account.id);
   const product = await runtime.store.createProduct({ adminId: admin.id, accountId: account.id, externalProductRef: 'model-item-1', title: '资料包', description: '数字资料', priceMinor: 1_999, status: 'published' });
   const conversation = await runtime.store.createConversation({ adminId: admin.id, accountId: account.id, buyerRef: 'buyer-1', buyerDisplayName: 'Allowlisted Buyer', itemRef: product.externalProductRef, itemTitle: product.title, externalConversationRef: 'model-conversation-1' });
   await runtime.listen();
@@ -254,7 +239,6 @@ test('multimodal inbound image reaches the model Agent and persists a structured
   }));
   const admin = await runtime.store.createAdmin({ email: 'vision@example.com', passwordHash: 'hash', displayName: 'Vision' });
   const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'vision-seller' });
-  await enableAccountAutoReply(runtime, admin.id, account.id);
   const conversation = await runtime.store.createConversation({ adminId: admin.id, accountId: account.id, buyerRef: 'vision-buyer', buyerDisplayName: 'Vision Buyer', itemRef: 'vision-item', itemTitle: '图片商品', itemImageUrl: 'https://img.example/product.png', externalConversationRef: 'vision-conversation' });
   await runtime.listen();
   try {
@@ -291,7 +275,6 @@ test('configured Responses provider generates the persisted auto-reply', async (
   }));
   const admin = await runtime.store.createAdmin({ email: 'responses-provider@example.com', passwordHash: 'hash', displayName: 'Responses Provider' });
   const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'responses-provider-seller' });
-  await enableAccountAutoReply(runtime, admin.id, account.id);
   const product = await runtime.store.createProduct({ adminId: admin.id, accountId: account.id, externalProductRef: 'responses-item-1', title: '资料包', description: '数字资料', priceMinor: 1_999, status: 'published' });
   const conversation = await runtime.store.createConversation({ adminId: admin.id, accountId: account.id, buyerRef: 'responses-buyer-1', buyerDisplayName: 'Responses Buyer', itemRef: product.externalProductRef, itemTitle: product.title, externalConversationRef: 'responses-conversation-1' });
   await runtime.listen();
@@ -322,7 +305,6 @@ test('model provider failure fails the run without creating an outbound message'
   }));
   const admin = await runtime.store.createAdmin({ email: 'model-failure@example.com', passwordHash: 'hash', displayName: 'Model Failure' });
   const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'model-failure-seller' });
-  await enableAccountAutoReply(runtime, admin.id, account.id);
   const conversation = await runtime.store.createConversation({ adminId: admin.id, accountId: account.id, buyerRef: 'buyer-1', buyerDisplayName: 'Allowlisted Buyer', externalConversationRef: 'model-failure-conversation' });
   await runtime.listen();
   try {
@@ -488,7 +470,6 @@ test('history import followed by the same push still runs one idempotent auto-re
   }));
   const admin = await runtime.store.createAdmin({ email: 'history-push-race@example.com', passwordHash: 'hash', displayName: 'History Push Race' });
   const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'history-push-race-seller' });
-  await enableAccountAutoReply(runtime, admin.id, account.id);
   const conversation = await runtime.store.createConversation({ adminId: admin.id, accountId: account.id, buyerRef: 'buyer-history-1', buyerDisplayName: 'Allowlisted Buyer', externalConversationRef: 'history-push-conversation' });
   await runtime.listen();
 
@@ -573,7 +554,6 @@ test('push without senderName enriches buyer identity before the allowlist gate'
   }));
   const admin = await runtime.store.createAdmin({ email: 'push-identity@example.com', passwordHash: 'hash', displayName: 'Push Identity' });
   const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'push-identity-seller' });
-  await enableAccountAutoReply(runtime, admin.id, account.id);
   await runtime.store.createProduct({ adminId: admin.id, accountId: account.id, externalProductRef: 'push-identity-item', title: 'Push Identity Item', status: 'published' });
   await runtime.listen();
   let profileCalls = 0;

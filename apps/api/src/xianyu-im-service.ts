@@ -1181,7 +1181,6 @@ export class XianyuImService {
         || normalizedCode === CONVERSATION_ROLE_UNVERIFIED
         || normalizedCode === HISTORICAL_MESSAGE_IGNORED
         || normalizedCode === 'AUTO_REPLY_DISABLED'
-        || normalizedCode === 'AUTO_REPLY_BEFORE_ENABLE'
         || normalizedCode === 'PRODUCT_AUTO_REPLY_DISABLED'
         || normalizedCode === 'PRODUCT_AUTO_REPLY_BEFORE_ENABLE'
       ) return;
