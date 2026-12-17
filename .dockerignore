@@ -25,3 +25,9 @@
 !apps/api/scripts/cleanup-retained-records.mjs
 !apps/api/migrations/
 !apps/api/migrations/**
+!apps/tailscale-gateway/
+!apps/tailscale-gateway/Dockerfile
+!apps/tailscale-gateway/build/
+!apps/tailscale-gateway/build/download.mjs
+!apps/tailscale-gateway/src/
+!apps/tailscale-gateway/src/**
