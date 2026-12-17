@@ -273,6 +273,17 @@ npm run dev
 > 3. 进入 **「账号管理」** 绑定闲鱼账号，在 **「设置」** 中配置模型供应商与自动回复策略即可投入使用。
 > 4. 默认运行在真实闲鱼模式且回复发送模式为 `live`；如需仅演练不真实外发，可在 `.env` 中将 `AUTO_REPLY_SEND_MODE` 设为 `simulate`。
 
+Docker Compose（本地 `full` profile 与 `compose.prod.yml`）在 `AUTO_REPLY_SEND_MODE` 未配置或为空时也默认使用 `live`，API 与 Worker 保持一致。已有 `.env` 显式配置的 `simulate` 会继续保留；若消息已生成但未真正发到闲鱼，请先将它改为 `AUTO_REPLY_SEND_MODE=live`，再按原部署方式重新创建 API 和 Worker 容器（仅重启不会加载新环境变量）：
+
+```bash
+# 本地 Compose
+docker compose --profile full up -d --force-recreate api worker
+# 生产 Compose
+docker compose -f compose.prod.yml up -d --force-recreate api worker
+```
+
+`live` 只打开环境发送门禁，仍需账号在线且自动回复设置允许真实发送。回退演练时将 `.env` 设为 `AUTO_REPLY_SEND_MODE=simulate` 并重新创建这两个容器；不会修改账号设置或数据库。
+
 ---
 
 ## 命令速查

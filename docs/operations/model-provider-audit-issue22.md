@@ -19,6 +19,7 @@
 - 后续按用户要求，在 `67794a950a4c09c032305109422221ce3ff32908` 完整执行根 `npm run verify`，退出码 0。前后端类型检查、完整 API 测试及 smoke、前端 116 个文件/601 项测试、账号代理专项、前后端构建、账号/消息/卡券 Chrome E2E、Compose 配置及 `git diff --check` 全部通过。整条链 node:test 累计 612 项通过、零失败、零跳过。
 - 代理 Chrome E2E 使用独立 PostgreSQL 数据库；消息 Chrome E2E 验证 PostgreSQL/Redis、断线回填及去重时间线；账号和卡券 E2E 沿用现有隔离内存 fixture。根验收另起专用临时 PostgreSQL/Redis，迁移后执行，未连接业务数据。熔断审计 PostgreSQL/Redis 回归也在新库重跑通过。
 - 完整根验收日志、汇总和本次生成的截图保存在本地忽略目录 `artifacts/issue22-root-verify/`；既有受跟踪截图的测试覆盖结果先复制留证，再恢复原文件，避免将生成证据混入 PR。
+- PR 冲突处理：将 `origin/main` 的 `abfdc95` 合入功能分支；唯一冲突为 worktree 登记表双方追加记录，保留全部记录。业务源码与测试代码没有冲突且与此前完整根验收版本相同。同步后重跑模型/审计 41 项、Compose 15 项及 Docker 依赖 3 项、Compose 配置和差异检查均通过；没有将历史完整根验收结果冒称为在新合并提交上重新执行。
 
 复现命令：
 
