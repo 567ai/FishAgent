@@ -1,0 +1,38 @@
+# 模型服务熔断审计重复写入（Issue #22）
+
+## 行为与边界
+
+健康账号的 5 秒扫描以及成功的 complete/stream 请求不产生熔断审计。真实熔断打开、探针开始、探针恢复和失败仍逐条记录，并且只记录发生事件的 provider role。初始化客户端失败记录一次 OPEN，复用客户端及后续扫描不重播。
+
+`ModelClientService` 保留快照更新回调，另以 `onCircuitEvent` 传递事件发生时的 role 和完整快照；运行时在账号 guard 内检查删除、关闭及 service 身份，API 装配将单个事件写入既有审计仓储。事件快照在等待持久化前捕获，避免并发状态覆盖事件事实。审计异常不阻断熔断、回退和恢复。
+
+扫描周期、Redis 快照持久化、due probe/lease、路由、公开 API、页面、数据库结构和 72 小时保留规则不变。本次不尝试优化 Redis 周期写入，不对熔断事件增加聚合。
+
+## 回归证据（2026-12-17）
+
+- 修复前，新增应用装配回归测试因 252 条多余熔断审计失败（120 次扫描、5 次 complete、1 次 stream）。
+- 修复后，上述场景为零条；故障回退、恢复、探针超时和不支持端点共七条事件，全部归属 primary，没有健康 backup 事件。
+- 新建隔离 PostgreSQL 数据库执行全部迁移后，同一测试验证实际审计表七行、每行 occurrence_count=1；隔离 Redis 验证 OPEN、revision、失败原因及 due probe 成员仍持久化。
+- 单元测试覆盖并发失败不重复 OPEN、等待持久化期间的事件快照、审计异常、初始化失败以及换代/删除/关闭后的迟到探针回调。
+
+复现命令：
+
+```powershell
+npm run typecheck:api
+npm --workspace apps/api run test:model-provider-failover
+npm --workspace apps/api run test:model-client
+# PostgreSQL/Redis 集成：先为隔离数据库运行 apps/api/scripts/migrate.mjs。
+# 数据库名必须以 xianyu_provider_audit_test 开头；不得指向生产。
+$env:MODEL_PROVIDER_AUDIT_TEST_DATABASE_URL='<隔离测试数据库 URL>'
+$env:MODEL_PROVIDER_AUDIT_TEST_REDIS_URL='<隔离测试 Redis URL>'
+node --import tsx --test apps/api/scripts/model-provider-audit.test.ts
+git diff --check
+```
+
+新增回归已纳入 API 默认 test 与 test:model-provider-failover。HTTP 主备切换 smoke 验证真实认证、配置保存、运行时回退及路由版本冲突，但模型传输为隔离替身，不是外部模型服务验收。
+
+## 限制与回滚
+
+浏览器 E2E/视觉回归不适用：没有页面或用户流程变更。本任务验证的是审计生成及实际存储边界，不声称完整前端端到端验收，也未修改生产。完整根 verify 如未运行，不作为通过证据。
+
+回滚使用 revert PR，不需要数据库迁移或运行配置修改；旧代码恢复后会再次产生重复审计。独立审核结论及最终验证结果在关联 PR 中记录。

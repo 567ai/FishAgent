@@ -315,13 +315,11 @@ export function createApp(config: AppConfig = loadConfig(), options: CreateAppOp
         await store.recordAudit({ id: createId(), actorType: 'system', actorId: adminId, action: 'model_provider.fast_fail', targetRef: accountId, requestId: `model-provider:${accountId}`, traceId: `model-provider:${accountId}`, payloadDigest: digestJson({ reason, http_status: 503, latency_ms: 0, config_version: snapshot.configGeneration, routing_version: snapshot.routingVersion, snapshot }), accountId, createdAt: new Date().toISOString() });
       } catch { /* observability must not block fast-fail */ }
     },
-    onStateChange: async ({ adminId, accountId, snapshot }) => {
+    onCircuitEvent: async ({ adminId, accountId, state, snapshot }) => {
       try {
-        for (const state of Object.values(snapshot.providerStates)) {
-          const reason = state.lastTransitionReason ?? '';
-          const action = reason === 'PROBE_UNSUPPORTED' ? 'model_provider.probe_unsupported' : reason.startsWith('PROBE_') ? 'model_provider.probe_failed' : state.state === 'OPEN' ? 'model_provider.circuit_open' : state.state === 'HALF_OPEN' ? 'model_provider.circuit_half_open' : 'model_provider.circuit_closed';
-          await store.recordAudit({ id: createId(), actorType: 'system', actorId: adminId, action, targetRef: `${accountId}:${state.role}`, requestId: `model-provider:${accountId}`, traceId: `model-provider:${accountId}`, payloadDigest: digestJson({ snapshot, role: state.role, reason: state.lastTransitionReason, cooldownUntil: state.cooldownUntil, nextProbeAt: state.nextProbeAt, http_status: state.lastErrorStatus ?? null, latency_ms: state.lastProbeLatencyMs ?? null, config_version: state.generation, result: state.lastTransitionReason }), accountId, createdAt: new Date().toISOString() });
-        }
+        const reason = state.lastTransitionReason ?? '';
+        const action = reason === 'PROBE_UNSUPPORTED' ? 'model_provider.probe_unsupported' : reason.startsWith('PROBE_') ? 'model_provider.probe_failed' : state.state === 'OPEN' ? 'model_provider.circuit_open' : state.state === 'HALF_OPEN' ? 'model_provider.circuit_half_open' : 'model_provider.circuit_closed';
+        await store.recordAudit({ id: createId(), actorType: 'system', actorId: adminId, action, targetRef: `${accountId}:${state.role}`, requestId: `model-provider:${accountId}`, traceId: `model-provider:${accountId}`, payloadDigest: digestJson({ snapshot, role: state.role, reason: state.lastTransitionReason, cooldownUntil: state.cooldownUntil, nextProbeAt: state.nextProbeAt, http_status: state.lastErrorStatus ?? null, latency_ms: state.lastProbeLatencyMs ?? null, config_version: state.generation, result: state.lastTransitionReason }), accountId, createdAt: new Date().toISOString() });
       } catch { /* observability must not block routing */ }
     },
     onRedisDegraded: ({ adminId, accountId, error }) => {
