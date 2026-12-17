@@ -30,7 +30,7 @@ test('application audits provider events once per affected role, never healthy s
   runtime.openaiSettings.createRuntimeClient = async (config) => clients[config.role]!;
   try {
     const admin = await runtime.store.createAdmin({ email: `audit-test-${crypto.randomUUID()}@example.com`, displayName: 'Audit test', passwordHash: 'synthetic' });
-    const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: 'audit-test' });
+    const account = await runtime.store.createAccount({ adminId: admin.id, platform: 'xianyu', sellerRef: `audit-test-${crypto.randomUUID()}` });
     const configs = (['primary', 'backup'] as const).map((role): OpenAIResolvedConfig => ({ id: role, accountId: account.id, role, provider: role, alias: role, baseUrl: 'https://unused.invalid/v1', model: 'test', wireApi: 'responses', timeoutMs: 1000, status: 'active', version: 1, apiKeyConfigured: true, apiKey: 'synthetic', canReveal: false }));
     const service = await runtime.modelProviderRuntime.resolve({ adminId: admin.id, accountId: account.id, configs, mode: 'auto', routingVersion: 0 });
     const events = () => audits.filter(event => /^model_provider\.(circuit_|probe_)/.test(event.action));
